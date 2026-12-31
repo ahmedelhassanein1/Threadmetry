@@ -76,7 +76,10 @@ TEST(ParserTest, BadVersionRejectedByResync) {
   wire[0] = 99;
   std::vector<std::uint8_t> stash;
   std::vector<ParseResult> out;
-  ASSERT_FALSE(try_parse(wire, stash, out));
+  const auto err = try_parse(wire, stash, out);
+  ASSERT_TRUE(err.has_value());
+  // (first resync error is BadVersion for a bad version byte)
+  EXPECT_EQ(*err, ParseError::BadVersion);
   EXPECT_TRUE(out.empty());
 }
 
@@ -86,7 +89,9 @@ TEST(ParserTest, BadPayloadLength) {
   wire[3] = 10;
   std::vector<std::uint8_t> stash;
   std::vector<ParseResult> out;
-  ASSERT_FALSE(try_parse(wire, stash, out));
+  const auto err = try_parse(wire, stash, out);
+  ASSERT_TRUE(err.has_value());
+  EXPECT_EQ(*err, ParseError::BadPayloadLength);
   EXPECT_TRUE(out.empty());
 }
 

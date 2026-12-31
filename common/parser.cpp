@@ -2,6 +2,8 @@
 
 #include <cstring>
 
+#include "common/agent_debug.hpp"
+
 namespace threadmetry {
 namespace {
 
@@ -69,8 +71,15 @@ std::optional<ParseError> try_parse(std::span<const std::uint8_t> in,
   if (!in.empty()) {
     stash.insert(stash.end(), in.begin(), in.end());
   }
+  // #region agent log
+  if (stash.size() > 4096) {
+    agent_debug::log("D", "common/parser.cpp:try_parse", "stash_unbounded_growth",
+                     "\"stash_size\":" + std::to_string(stash.size()));
+  }
+  // #endregion agent log
 
   std::size_t offset = 0;
+  std::optional<ParseError> first_error;
   while (stash.size() - offset >= kFrameSize) {
     Message msg;
     const auto err =
@@ -80,6 +89,15 @@ std::optional<ParseError> try_parse(std::span<const std::uint8_t> in,
         break;
       }
       // Skip one byte and try to resync (simple strategy for corrupt stream).
+      // #region agent log
+      agent_debug::log("D", "common/parser.cpp:try_parse", "parser_resync_skip_byte",
+                       "\"error\":\"" + std::string(to_string(*err)) +
+                           "\",\"offset\":" + std::to_string(offset) +
+                           ",\"stash_size\":" + std::to_string(stash.size()));
+      // #endregion agent log
+      if (!first_error) {
+        first_error = *err;
+      }
       ++offset;
       continue;
     }
@@ -100,7 +118,7 @@ std::optional<ParseError> try_parse(std::span<const std::uint8_t> in,
     }
   }
 
-  return std::nullopt;
+  return first_error;
 }
 
 }  // namespace threadmetry
