@@ -1,3 +1,5 @@
+#define _GNU_SOURCE 1  // for MSG_NOSIGNAL below
+
 #include "simulator/device.hpp"
 
 #include <arpa/inet.h>
@@ -21,7 +23,9 @@ namespace {
 bool send_all(int fd, const std::uint8_t* data, std::size_t len) {
   std::size_t sent = 0;
   while (sent < len) {
-    const ssize_t n = ::send(fd, data + sent, len - sent, 0);
+    // MSG_NOSIGNAL: writing to a closed socket must return EPIPE here so the
+    // caller can reconnect — not kill the whole simulator with SIGPIPE.
+    const ssize_t n = ::send(fd, data + sent, len - sent, MSG_NOSIGNAL);
     if (n < 0) {
       if (errno == EINTR) {
         continue;
