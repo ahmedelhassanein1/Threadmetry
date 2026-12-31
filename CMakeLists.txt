@@ -26,6 +26,7 @@ function(threadmetry_apply_sanitizers target)
 endfunction()
 
 add_subdirectory(common)
+add_subdirectory(server)
 
 enable_testing()
 add_subdirectory(tests)
