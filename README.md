@@ -4,6 +4,18 @@ A small **C++20** practice project: many fake “devices” send sensor-style da
 
 **Repo layout:** `common/` (protocol + parser), `server/`, `simulator/`, `tests/`.
 
+## Demo
+
+<!-- Add the demo video/GIF here (upload it in the GitHub web editor and paste the generated link on this line). Keep the on-screen labels for the three phases below. -->
+
+**In the demo:**
+
+1. **Baseline** — 20 devices × 2 msg/s each → `queue_depth` stays 0
+2. **Alerts** — dev-000003 goes silent, dev-000007 reports 5% battery → `silent_device` + `low_battery` alerts
+3. **Backpressure** — 150 devices × 20 msg/s each → `queue_depth` 50/50 (full), then drains when the simulator stops
+
+Exact commands for each phase are in [Quick try](#quick-try-no-database) and [Manual scenarios](#manual-scenarios-beyond-ctest) below.
+
 ## Build and unit tests
 
 ```bash
