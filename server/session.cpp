@@ -7,6 +7,7 @@
 #include <cerrno>
 #include <cstring>
 #include <iostream>
+#include <set>
 #include <vector>
 
 #include "common/agent_debug.hpp"
@@ -32,11 +33,12 @@ struct FdCloser {
 struct ConnectionGuard {
   ConnectionCount& active;
   Watchdog& watchdog;
-  const std::array<std::uint8_t, kDeviceIdSize>& last_device_id;
-  const bool& have_device;
+  // Every device ID seen on this connection (usually exactly one). Forgetting
+  // only the last one left stale watchdog entries behind — Bug 4.
+  const std::set<std::array<std::uint8_t, kDeviceIdSize>>& seen_devices;
   ~ConnectionGuard() {
-    if (have_device) {
-      watchdog.forget(last_device_id);
+    for (const auto& device_id : seen_devices) {
+      watchdog.forget(device_id);
     }
     active.fetch_sub(1, std::memory_order_relaxed);
   }
@@ -69,7 +71,8 @@ void run_session(int client_fd, ServerConfig config, BoundedQueue<QueueItem>& qu
   std::vector<std::uint8_t> stash;
   std::array<std::uint8_t, kDeviceIdSize> last_device_id{};
   bool have_device{false};
-  [[maybe_unused]] ConnectionGuard guard{active_connections, watchdog, last_device_id, have_device};
+  std::set<std::array<std::uint8_t, kDeviceIdSize>> seen_devices;
+  [[maybe_unused]] ConnectionGuard guard{active_connections, watchdog, seen_devices};
 
   std::vector<std::uint8_t> buf(4096);
   while (!shutdown.requested()) {
@@ -130,6 +133,7 @@ void run_session(int client_fd, ServerConfig config, BoundedQueue<QueueItem>& qu
       // #endregion agent log
       have_device = true;
       last_device_id = pr.msg.device_id;
+      seen_devices.insert(pr.msg.device_id);
       watchdog.touch(pr.msg.device_id, static_cast<std::uint64_t>(server_now_ms));
 
       QueueItem item;
