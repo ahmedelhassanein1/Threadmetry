@@ -2,8 +2,6 @@
 
 #include <cstring>
 
-#include "common/agent_debug.hpp"
-
 namespace threadmetry {
 namespace {
 
@@ -71,13 +69,6 @@ std::optional<ParseError> try_parse(std::span<const std::uint8_t> in,
   if (!in.empty()) {
     stash.insert(stash.end(), in.begin(), in.end());
   }
-  // #region agent log
-  if (stash.size() > 4096) {
-    agent_debug::log("D", "common/parser.cpp:try_parse", "stash_unbounded_growth",
-                     "\"stash_size\":" + std::to_string(stash.size()));
-  }
-  // #endregion agent log
-
   std::size_t offset = 0;
   std::optional<ParseError> first_error;
   while (stash.size() - offset >= kFrameSize) {
@@ -88,13 +79,8 @@ std::optional<ParseError> try_parse(std::span<const std::uint8_t> in,
       if (*err == ParseError::NeedMoreData) {
         break;
       }
-      // Skip one byte and try to resync (simple strategy for corrupt stream).
-      // #region agent log
-      agent_debug::log("D", "common/parser.cpp:try_parse", "parser_resync_skip_byte",
-                       "\"error\":\"" + std::string(to_string(*err)) +
-                           "\",\"offset\":" + std::to_string(offset) +
-                           ",\"stash_size\":" + std::to_string(stash.size()));
-      // #endregion agent log
+      // Skip one byte and try to resync (simple strategy for corrupt stream),
+      // but remember the first error so the caller can report it (Bug 1 fix).
       if (!first_error) {
         first_error = *err;
       }
