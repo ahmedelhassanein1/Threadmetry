@@ -4,6 +4,16 @@ A **C++20 telemetry ingestion project**: many simulated devices send sensor-styl
 
 **Repo layout:** `common/` (protocol + parser), `server/`, `simulator/`, `tests/`.
 
+## Tech stack
+
+| Area | Details |
+|------|---------|
+| Language | C++20 |
+| Build & tests | CMake (3.20+) and CTest; optional AddressSanitizer / ThreadSanitizer builds |
+| Networking | TCP/IP sockets |
+| Concurrency | `std::thread` (one thread per connection + a single writer thread), a bounded blocking queue built on `std::mutex` / `std::condition_variable`, and atomics for shared counters |
+| CI | GitHub Actions |
+
 ## Demo
 
 <!-- Add the demo video/GIF here (upload it in the GitHub web editor and paste the generated link on this line). Keep the on-screen labels for the three phases below. -->
