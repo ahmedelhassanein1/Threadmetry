@@ -1,6 +1,6 @@
 # Threadmetry
 
-A small **C++20** practice project: many fake “devices” send sensor-style data over **TCP**. A multi-threaded **server** reads each connection, checks the bytes, and hands work to a **single background thread** that saves it (in memory for now; PostgreSQL later).
+A **C++20 telemetry ingestion project**: many simulated devices send sensor-style data over **TCP**. A multi-threaded **server** reads each connection, checks the bytes, and hands work to a **single background thread** that saves it (in memory for now; PostgreSQL later).
 
 **Repo layout:** `common/` (protocol + parser), `server/`, `simulator/`, `tests/`.
 
