@@ -85,13 +85,16 @@ void run_session(int client_fd, ServerConfig config, BoundedQueue<QueueItem>& qu
         continue;
       }
       if (errno == EAGAIN || errno == EWOULDBLOCK) {
+        // SO_RCVTIMEO elapsed with no data: this connection has been idle for
+        // the full configured timeout, so close it instead of looping forever
+        // and holding a connection slot (Bug 5).
         // #region agent log
-        agent_debug::log("E", "server/session.cpp:run_session", "recv_timeout_loop_continues",
+        agent_debug::log("E", "server/session.cpp:run_session", "recv_timeout_closing_connection",
                          "\"device\":\"" +
                              (have_device ? device_id_to_string(last_device_id) : std::string()) +
                              "\",\"stash_size\":" + std::to_string(stash.size()));
         // #endregion agent log
-        continue;
+        break;
       }
       break;
     }
