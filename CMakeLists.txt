@@ -27,6 +27,7 @@ endfunction()
 
 add_subdirectory(common)
 add_subdirectory(server)
+add_subdirectory(simulator)
 
 enable_testing()
 add_subdirectory(tests)
