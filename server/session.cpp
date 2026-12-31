@@ -9,6 +9,7 @@
 #include <iostream>
 #include <vector>
 
+#include "common/agent_debug.hpp"
 #include "common/device_id.hpp"
 #include "common/parser.hpp"
 #include "common/validate.hpp"
@@ -22,6 +23,22 @@ struct FdCloser {
     if (fd >= 0) {
       ::close(fd);
     }
+  }
+};
+
+// Runs cleanup on EVERY exit path from run_session (normal end, break, or the
+// early return when queue.push fails) — unlike manual cleanup at the bottom,
+// which an early return would skip.
+struct ConnectionGuard {
+  ConnectionCount& active;
+  Watchdog& watchdog;
+  const std::array<std::uint8_t, kDeviceIdSize>& last_device_id;
+  const bool& have_device;
+  ~ConnectionGuard() {
+    if (have_device) {
+      watchdog.forget(last_device_id);
+    }
+    active.fetch_sub(1, std::memory_order_relaxed);
   }
 };
 
@@ -52,6 +69,7 @@ void run_session(int client_fd, ServerConfig config, BoundedQueue<QueueItem>& qu
   std::vector<std::uint8_t> stash;
   std::array<std::uint8_t, kDeviceIdSize> last_device_id{};
   bool have_device{false};
+  [[maybe_unused]] ConnectionGuard guard{active_connections, watchdog, last_device_id, have_device};
 
   std::vector<std::uint8_t> buf(4096);
   while (!shutdown.requested()) {
@@ -64,6 +82,12 @@ void run_session(int client_fd, ServerConfig config, BoundedQueue<QueueItem>& qu
         continue;
       }
       if (errno == EAGAIN || errno == EWOULDBLOCK) {
+        // #region agent log
+        agent_debug::log("E", "server/session.cpp:run_session", "recv_timeout_loop_continues",
+                         "\"device\":\"" +
+                             (have_device ? device_id_to_string(last_device_id) : std::string()) +
+                             "\",\"stash_size\":" + std::to_string(stash.size()));
+        // #endregion agent log
         continue;
       }
       break;
@@ -83,6 +107,25 @@ void run_session(int client_fd, ServerConfig config, BoundedQueue<QueueItem>& qu
         continue;
       }
 
+      // #region agent log
+      if (have_device && last_device_id != pr.msg.device_id) {
+        agent_debug::log("C", "server/session.cpp:run_session", "device_id_changed_on_connection",
+                         "\"old_device\":\"" + device_id_to_string(last_device_id) +
+                             "\",\"new_device\":\"" + device_id_to_string(pr.msg.device_id) + "\"");
+      }
+      {
+        const auto server_now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                       std::chrono::system_clock::now().time_since_epoch())
+                                       .count();
+        agent_debug::log(
+            "B", "server/session.cpp:run_session", "watchdog_touch_uses_device_timestamp",
+            "\"device\":\"" + device_id_to_string(pr.msg.device_id) +
+                "\",\"device_ts_ms\":" + std::to_string(pr.msg.timestamp_unix_ms) +
+                ",\"server_now_ms\":" + std::to_string(server_now_ms) + ",\"diff_ms\":" +
+                std::to_string(server_now_ms -
+                               static_cast<std::int64_t>(pr.msg.timestamp_unix_ms)));
+      }
+      // #endregion agent log
       have_device = true;
       last_device_id = pr.msg.device_id;
       watchdog.touch(pr.msg.device_id, pr.msg.timestamp_unix_ms);
@@ -91,6 +134,13 @@ void run_session(int client_fd, ServerConfig config, BoundedQueue<QueueItem>& qu
       item.kind = QueueItem::Kind::Telemetry;
       item.telemetry = pr.msg;
       if (!queue.push(std::move(item), std::chrono::seconds(30))) {
+        // #region agent log
+        agent_debug::log("A", "server/session.cpp:run_session", "queue_push_failed_early_return",
+                         "\"device\":\"" + device_id_to_string(pr.msg.device_id) +
+                             "\",\"queue_closed\":" + std::to_string(queue.closed() ? 1 : 0) +
+                             ",\"active_before_return\":" +
+                             std::to_string(active_connections.load()));
+        // #endregion agent log
         return;
       }
 
@@ -98,10 +148,16 @@ void run_session(int client_fd, ServerConfig config, BoundedQueue<QueueItem>& qu
     }
   }
 
-  if (have_device) {
-    watchdog.forget(last_device_id);
-  }
-  active_connections.fetch_sub(1, std::memory_order_relaxed);
+  // #region agent log
+  agent_debug::log("A", "server/session.cpp:run_session", "session_normal_exit",
+                   "\"have_device\":" + std::string(have_device ? "1" : "0") +
+                       ",\"last_device\":\"" +
+                       (have_device ? device_id_to_string(last_device_id) : std::string()) +
+                       "\",\"active_before_decrement\":" +
+                       std::to_string(active_connections.load()));
+  // #endregion agent log
+  // Cleanup (watchdog forget + count decrement) now happens in ~ConnectionGuard
+  // when this function returns, on every path — see fix for Bug 2.
 }
 
 }  // namespace threadmetry
