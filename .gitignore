@@ -1,0 +1,9 @@
+/build/
+/out/
+*.o
+*.a
+certs/*.key
+certs/*.pem
+!certs/.gitkeep
+.env
+compile_commands.json
