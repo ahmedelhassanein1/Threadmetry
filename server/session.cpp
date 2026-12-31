@@ -107,28 +107,30 @@ void run_session(int client_fd, ServerConfig config, BoundedQueue<QueueItem>& qu
         continue;
       }
 
+      // Server receive time is the only timestamp the watchdog may trust: the
+      // device-supplied timestamp can be minutes off (stale or skewed clocks),
+      // which previously caused false "silent" alerts for active devices.
+      const auto server_now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                     std::chrono::system_clock::now().time_since_epoch())
+                                     .count();
       // #region agent log
       if (have_device && last_device_id != pr.msg.device_id) {
         agent_debug::log("C", "server/session.cpp:run_session", "device_id_changed_on_connection",
                          "\"old_device\":\"" + device_id_to_string(last_device_id) +
                              "\",\"new_device\":\"" + device_id_to_string(pr.msg.device_id) + "\"");
       }
-      {
-        const auto server_now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                       std::chrono::system_clock::now().time_since_epoch())
-                                       .count();
-        agent_debug::log(
-            "B", "server/session.cpp:run_session", "watchdog_touch_uses_device_timestamp",
-            "\"device\":\"" + device_id_to_string(pr.msg.device_id) +
-                "\",\"device_ts_ms\":" + std::to_string(pr.msg.timestamp_unix_ms) +
-                ",\"server_now_ms\":" + std::to_string(server_now_ms) + ",\"diff_ms\":" +
-                std::to_string(server_now_ms -
-                               static_cast<std::int64_t>(pr.msg.timestamp_unix_ms)));
-      }
+      agent_debug::log(
+          "B", "server/session.cpp:run_session", "watchdog_touch_times",
+          "\"device\":\"" + device_id_to_string(pr.msg.device_id) +
+              "\",\"device_ts_ms\":" + std::to_string(pr.msg.timestamp_unix_ms) +
+              ",\"server_now_ms\":" + std::to_string(server_now_ms) +
+              ",\"touch_ts_ms\":" + std::to_string(server_now_ms) + ",\"diff_ms\":" +
+              std::to_string(server_now_ms -
+                             static_cast<std::int64_t>(pr.msg.timestamp_unix_ms)));
       // #endregion agent log
       have_device = true;
       last_device_id = pr.msg.device_id;
-      watchdog.touch(pr.msg.device_id, pr.msg.timestamp_unix_ms);
+      watchdog.touch(pr.msg.device_id, static_cast<std::uint64_t>(server_now_ms));
 
       QueueItem item;
       item.kind = QueueItem::Kind::Telemetry;
