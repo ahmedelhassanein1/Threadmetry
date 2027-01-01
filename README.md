@@ -15,8 +15,8 @@ A **C++20 telemetry ingestion project**: many simulated devices send sensor-styl
 | CI | GitHub Actions |
 
 ## Demo
+https://github.com/user-attachments/assets/ce3412ac-c1bf-4dfd-8645-632fad59a629
 
-<!-- Add the demo video/GIF here (upload it in the GitHub web editor and paste the generated link on this line). Keep the on-screen labels for the three phases below. -->
 
 **In the demo:**
 
